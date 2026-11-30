@@ -21,16 +21,22 @@ async function recordSwipe({ currentUserId, targetUserId, action }) {
     throw AppError.badRequest('You cannot swipe on yourself');
   }
 
-  const targetUser = await UserRepository.findById(targetUserId);
-  if (!targetUser) {
-    throw AppError.notFound('Target user not found');
-  }
-
   const transaction = await sequelize.transaction({
     isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED,
   });
 
   try {
+    const lockedUsers = await UserRepository.lockPair({
+      firstUserId: currentUserId,
+      secondUserId: targetUserId,
+      transaction,
+    });
+    const currentUser = lockedUsers.find((user) => user.id === currentUserId);
+    const targetUser = lockedUsers.find((user) => user.id === targetUserId);
+
+    if (!currentUser) throw AppError.notFound('Current user not found');
+    if (!targetUser) throw AppError.notFound('Target user not found');
+
     const existingSwipe = await SwipeRepository.findByPair({
       swiperId: currentUserId,
       targetId: targetUserId,

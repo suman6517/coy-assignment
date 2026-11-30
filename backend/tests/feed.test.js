@@ -1,6 +1,6 @@
 const request = require('supertest');
 const app = require('../src/app');
-const { resetDatabase, addSwipe } = require('./helpers/database');
+const { resetDatabase, addProfile, addSwipe } = require('./helpers/database');
 
 describe('GET /feed', () => {
   beforeEach(async () => {
@@ -62,6 +62,27 @@ describe('GET /feed', () => {
     const response = await request(app).get('/feed').expect(200);
 
     expect(response.body.data.profiles).toEqual([]);
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  test('refresh picks up newly added profiles without restoring old swipes', async () => {
+    await resetDatabase([2, 3]);
+    await addSwipe({ swiperId: 1, targetId: 2, action: 'LIKE' });
+    await addSwipe({ swiperId: 1, targetId: 3, action: 'PASS' });
+
+    const emptyFeed = await request(app).get('/feed').expect(200);
+    expect(emptyFeed.body.data.profiles).toEqual([]);
+
+    await addProfile(4);
+
+    const refreshedFeed = await request(app).get('/feed').expect(200);
+    expect(refreshedFeed.body.data.profiles.map((profile) => profile.id)).toEqual([4]);
+
+    await addSwipe({ swiperId: 1, targetId: 4, action: 'PASS' });
+
+    const emptyAgain = await request(app).get('/feed').expect(200);
+    expect(emptyAgain.body.data.profiles).toEqual([]);
+    expect(emptyAgain.body.data.profiles.map((profile) => profile.id)).not.toContain(4);
   });
 
   test('rejects requests from origins other than the frontend', async () => {

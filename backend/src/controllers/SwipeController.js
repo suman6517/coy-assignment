@@ -1,11 +1,10 @@
 const asyncHandler = require('../utils/asyncHandler');
-const environment = require('../config/environment');
 const SwipeService = require('../services/SwipeService');
 
 const createSwipe = asyncHandler(async (req, res) => {
   const { targetUserId, action } = req.validated.body;
   const result = await SwipeService.recordSwipe({
-    currentUserId: environment.currentUserId,
+    currentUserId: req.currentUserId,
     targetUserId,
     action,
   });

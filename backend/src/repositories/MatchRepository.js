@@ -36,4 +36,12 @@ async function findForUser({ userId, limit, offset }) {
   });
 }
 
-module.exports = { canonicalPair, findByPair, create, findForUser };
+/** Deletes matches involving this user without changing the other user's swipes. */
+async function deleteForUser({ userId, transaction }) {
+  return Match.destroy({
+    where: { [Op.or]: [{ userOneId: userId }, { userTwoId: userId }] },
+    transaction,
+  });
+}
+
+module.exports = { canonicalPair, findByPair, create, findForUser, deleteForUser };

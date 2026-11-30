@@ -1,11 +1,10 @@
 const asyncHandler = require('../utils/asyncHandler');
-const environment = require('../config/environment');
 const FeedService = require('../services/FeedService');
 
 const getFeed = asyncHandler(async (req, res) => {
   const { limit, offset } = req.validated.query;
   const data = await FeedService.getFeed({
-    currentUserId: environment.currentUserId,
+    currentUserId: req.currentUserId,
     limit,
     offset,
   });

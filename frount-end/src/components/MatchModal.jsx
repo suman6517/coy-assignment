@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { Heart, MessageCircle, X } from 'lucide-react';
 import ProfileImage from './ProfileImage';
-import { currentUser } from '../data/profiles';
 
-export default function MatchModal({ profile, onContinue, onViewMatches }) {
+export default function MatchModal({ user, currentUser, onContinue, onViewMatches }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') onContinue();
@@ -35,16 +34,17 @@ export default function MatchModal({ profile, onContinue, onViewMatches }) {
 
         <div className="relative mx-auto mb-7 flex items-center justify-center">
           <ProfileImage
-            src={currentUser.image}
-            name={currentUser.name}
+            src={currentUser?.image}
+            name={currentUser?.name ?? 'You'}
+            loading="eager"
             className="h-28 w-28 rounded-2xl ring-4 ring-white shadow-xl"
           />
           <div className="z-10 -mx-3 flex h-11 w-11 items-center justify-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/40">
             <Heart size={20} fill="currentColor" />
           </div>
           <ProfileImage
-            src={profile.image}
-            name={profile.name}
+            src={user?.image}
+            name={user?.name ?? 'Your match'}
             loading="eager"
             className="h-28 w-28 rounded-2xl ring-4 ring-white shadow-xl"
           />
@@ -60,7 +60,7 @@ export default function MatchModal({ profile, onContinue, onViewMatches }) {
           It’s a Match!
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-slate-500">
-          You and <span className="font-semibold text-slate-700">{profile.name}</span>{' '}
+          You and <span className="font-semibold text-slate-700">{user?.name ?? 'them'}</span>{' '}
           liked each other. This could be the start of something good.
         </p>
 

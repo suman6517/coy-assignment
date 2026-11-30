@@ -1,6 +1,7 @@
 const request = require('supertest');
 const app = require('../src/app');
 const { profiles } = require('../src/data/seedProfiles');
+const SwipeService = require('../src/services/SwipeService');
 const { resetDatabase, addSwipe, addMatch, count } = require('./helpers/database');
 
 const rahul = profiles.find((profile) => profile.id === 2);
@@ -112,6 +113,21 @@ describe('POST /swipe', () => {
     expect(statuses).toEqual([201, 409]);
     expect(await count('Swipes', { swiperId: 1, targetId: 2 })).toBe(1);
     expect(await count('Matches', {})).toBe(1);
+  });
+
+  test('creates one match when opposite-direction LIKEs run concurrently', async () => {
+    const results = await Promise.all([
+      SwipeService.recordSwipe({ currentUserId: 1, targetUserId: 2, action: 'LIKE' }),
+      SwipeService.recordSwipe({ currentUserId: 2, targetUserId: 1, action: 'LIKE' }),
+    ]);
+
+    expect(results.filter((result) => result.isMatch)).toHaveLength(1);
+    expect(await count('Swipes', {})).toBe(2);
+    expect(await count('Matches', { userOneId: 1, userTwoId: 2 })).toBe(1);
+
+    const response = await request(app).get('/matches').expect(200);
+    expect(response.body.data.matches).toHaveLength(1);
+    expect(response.body.data.matches[0].user.id).toBe(2);
   });
 
   test('database constraints reject non-canonical or duplicate matches', async () => {

@@ -30,4 +30,15 @@ async function listTargetIdsBySwiper(swiperId) {
   return rows.map((row) => row.targetId);
 }
 
-module.exports = { findByPair, create, hasIncomingLike, listTargetIdsBySwiper };
+/** Deletes only swipes authored by this user; incoming swipes are untouched. */
+async function deleteOutgoingForUser({ userId, transaction }) {
+  return Swipe.destroy({ where: { swiperId: userId }, transaction });
+}
+
+module.exports = {
+  findByPair,
+  create,
+  hasIncomingLike,
+  listTargetIdsBySwiper,
+  deleteOutgoingForUser,
+};

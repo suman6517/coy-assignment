@@ -18,7 +18,7 @@ const corsOptions = {
     callback(new AppError('Origin not allowed by CORS', 403));
   },
   methods: ['GET', 'POST'],
-  allowedHeaders: ['Content-Type'],
+  allowedHeaders: ['Content-Type', 'Accept', 'X-Demo-User-Id'],
   optionsSuccessStatus: 204,
 };
 

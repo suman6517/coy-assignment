@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { useCallback } from 'react';
+import { AlertCircle, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 import MatchModal from '../components/MatchModal';
 import ProfileCard from '../components/ProfileCard';
@@ -29,29 +29,84 @@ function LoadingCard() {
   );
 }
 
+function Banner({ tone, icon: Icon, message, actionLabel, onAction, onDismiss }) {
+  const tones = {
+    error: 'border-rose-200 bg-rose-50 text-rose-700',
+    info: 'border-brand-200 bg-brand-50 text-brand-700',
+  };
+
+  return (
+    <div
+      className={`mb-4 flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${tones[tone]}`}
+      role="status"
+    >
+      <Icon size={18} className="shrink-0" />
+      <span className="flex-1">{message}</span>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 font-bold transition hover:bg-white/60"
+        >
+          <RefreshCw size={14} />
+          {actionLabel}
+        </button>
+      )}
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss message"
+          className="shrink-0 rounded-lg p-1 transition hover:bg-white/60"
+        >
+          <X size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function Discover({ data, onNavigate }) {
-  const { availableProfiles, matches, lastMatchProfile, swipe, dismissMatch, reset } = data;
-  const [isLoading, setIsLoading] = useState(true);
+  const {
+    feed,
+    currentUser,
+    lastMatch,
+    feedStatus,
+    feedError,
+    feedRefreshNotice,
+    notice,
+    swipeError,
+    retryAfterMs,
+    isSwiping,
+    canRetrySwipe,
+    swipe,
+    retrySwipe,
+    refreshFeed,
+    dismissMatch,
+    dismissNotice,
+    dismissSwipeError,
+  } = data;
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setIsLoading(false), 500);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const currentProfile = availableProfiles[0] ?? null;
-  const nextProfile = availableProfiles[1] ?? null;
-  const matchOpen = Boolean(lastMatchProfile);
+  const currentProfile = feed[0] ?? null;
+  const nextProfile = feed[1] ?? null;
+  const matchOpen = Boolean(lastMatch);
+  const interactionsDisabled =
+    isSwiping || retryAfterMs > 0 || matchOpen || feedStatus !== 'ready' || !currentProfile;
 
   const handleSwipe = useCallback(
     (action) => {
-      if (currentProfile) swipe(currentProfile, action);
+      if (currentProfile) swipe(currentProfile, action === 'like' ? 'LIKE' : 'PASS');
     },
     [currentProfile, swipe],
   );
 
+  const handleRefreshFeed = useCallback(() => {
+    refreshFeed({ manual: true });
+  }, [refreshFeed]);
+
   const { dragX, dragY, isDragging, exiting, triggerSwipe, handlers } = useSwipe({
     onSwipe: handleSwipe,
-    disabled: isLoading || !currentProfile || matchOpen,
+    disabled: interactionsDisabled,
     resetKey: currentProfile?.id ?? 'none',
   });
 
@@ -67,15 +122,42 @@ export default function Discover({ data, onNavigate }) {
           </h1>
           <p className="mt-1 text-sm text-slate-500">Swipe right to like, left to pass.</p>
         </div>
-        {!isLoading && currentProfile && (
+        {feedStatus === 'ready' && currentProfile && (
           <span className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-500 shadow-sm ring-1 ring-slate-200/70">
-            {availableProfiles.length} left
+            {feed.length} left
           </span>
         )}
       </header>
 
-      {isLoading ? (
+      {feedError && feed.length > 0 && (
+        <Banner tone="error" icon={AlertCircle} message={feedError} actionLabel="Retry" onAction={handleRefreshFeed} />
+      )}
+      {notice && (
+        <Banner tone="info" icon={CheckCircle2} message={notice} onDismiss={dismissNotice} />
+      )}
+      {swipeError && (
+        <Banner
+          tone="error"
+          icon={AlertCircle}
+          message={swipeError}
+          actionLabel={canRetrySwipe ? 'Try again' : undefined}
+          onAction={canRetrySwipe ? retrySwipe : undefined}
+          onDismiss={dismissSwipeError}
+        />
+      )}
+
+      {feedStatus === 'loading' && feed.length === 0 ? (
         <LoadingCard />
+      ) : feedError && feed.length === 0 ? (
+        <div className="rounded-[2rem] bg-white/70 shadow-sm ring-1 ring-slate-200/70">
+          <EmptyState
+            icon={AlertCircle}
+            title="Couldn't load profiles"
+            description={feedError}
+            actionLabel="Try again"
+            onAction={handleRefreshFeed}
+          />
+        </div>
       ) : currentProfile ? (
         <>
           <div className="relative mx-auto h-[clamp(420px,62vh,560px)] w-full max-w-[400px]">
@@ -100,33 +182,37 @@ export default function Discover({ data, onNavigate }) {
           <SwipeButtons
             onLike={() => triggerSwipe('like')}
             onPass={() => triggerSwipe('pass')}
-            disabled={matchOpen}
+            disabled={interactionsDisabled}
           />
           <p className="mt-4 text-center text-xs text-slate-400">
-            Drag the card or use the buttons
+            {isSwiping
+              ? 'Saving your swipe…'
+              : retryAfterMs > 0
+                ? 'Please wait a moment before swiping again.'
+                : 'Drag the card or use the buttons'}
           </p>
         </>
       ) : (
         <div className="rounded-[2rem] bg-white/70 shadow-sm ring-1 ring-slate-200/70">
           <EmptyState
             icon={CheckCircle2}
-            title="You’re all caught up!"
+            title="You're all caught up!"
             description={
-              matches.length
-                ? 'You’ve seen everyone for now. Check out your matches or start a fresh round.'
-                : 'You’ve swiped through everyone. Start a fresh round to meet them again.'
+              feedRefreshNotice ||
+              "You've seen everyone for now. Check back later for new profiles."
             }
-            actionLabel="Start over"
-            onAction={reset}
-            secondaryLabel={matches.length ? 'View matches' : undefined}
-            onSecondary={matches.length ? () => onNavigate('matches') : undefined}
+            actionLabel="View matches"
+            onAction={() => onNavigate('matches')}
+            secondaryLabel="Refresh feed"
+            onSecondary={handleRefreshFeed}
           />
         </div>
       )}
 
-      {lastMatchProfile && (
+      {lastMatch && (
         <MatchModal
-          profile={lastMatchProfile}
+          user={lastMatch.user}
+          currentUser={currentUser}
           onContinue={dismissMatch}
           onViewMatches={() => {
             dismissMatch();

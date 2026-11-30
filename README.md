@@ -164,8 +164,8 @@ The frontend sends uppercase `LIKE` / `PASS` to the backend. Its internal swipe-
 - A successful one-sided like does **not** create a match.
 - On backend-confirmed `isMatch`, the UI immediately adds a temporary match and then refreshes `GET /matches`.
 - **The frontend does not calculate mutual matching.** It only displays what the backend returns.
-- **No `localStorage`, `sessionStorage`, IndexedDB, or cookies are used.** There is no “clear local data” reset feature.
-- There is no client-selectable current user, login, or `CURRENT_USER_ID` frontend setting.
+- Swipe and match data is not persisted in browser storage. Only the selected **demo user id** is remembered in `sessionStorage`, per tab/browser session. There is no “clear local data” reset feature.
+- In development, a minimal demo user selector can choose an existing user per browser; production disables demo switching. There is no real login or `CURRENT_USER_ID` frontend setting.
 - Requests use `cache: no-store`.
 - In-flight requests are aborted when no longer needed; stale responses are ignored.
 - Pending swipe state prevents duplicate requests for the same profile.
@@ -211,7 +211,10 @@ The frontend sends uppercase `LIKE` / `PASS` to the backend. Its internal swipe-
 #### HTTP API
 
 - `GET /health` — database connectivity check.
-- `GET /me` — public profile of the server-configured current user.
+- `GET /me` — public profile of the selected current user.
+- `GET /demo-users` — development/test-only list of safe demo users; not registered in production.
+- `POST /demo-users/select` — development/test-only validated demo selection; not registered in production.
+- `POST /demo-users/reset` — development/test-only, explicitly confirmed reset of selected user's outgoing swipes + matches involving them; no user deletion; not registered in production.
 - `GET /feed` — unswiped profiles for the current user.
 - `POST /swipe` — save `LIKE` or `PASS` and return whether a match was created.
 - `GET /matches` — current user's mutual matches.
@@ -220,7 +223,7 @@ See [API documentation](#api-documentation) for exact request/response shapes.
 
 #### Business rules
 
-- The current user is **not** supplied by the frontend. `CURRENT_USER_ID` is server-side configuration.
+- `CURRENT_USER_ID` is the server-side default current user. In development, a validated `X-Demo-User-Id` header can select an existing `Users` row; production forbids that override.
 - A `POST /swipe` body cannot include `currentUserId`; unknown fields are rejected.
 - `targetUserId` must be a positive integer.
 - `action` must be exactly `LIKE` or `PASS`.
@@ -254,13 +257,13 @@ See [API documentation](#api-documentation) for exact request/response shapes.
 - Unexpected errors → `500`, with SQL, stack traces, and secrets kept out of responses.
 - **CORS** allows configured origins; disallowed browser origins receive `403`.
 - Only **GET** and **POST** methods are allowed by CORS configuration.
-- Only `Content-Type` is listed as an allowed custom browser header.
+- Allowed custom browser headers include `Content-Type`, `Accept`, and development-only `X-Demo-User-Id`.
 - Requests without an `Origin`, such as curl or health checks, are allowed.
 - **helmet** adds security headers.
 - `x-powered-by` is disabled.
 - **Rate limit:** 30 `POST /swipe` requests per **60-second window per process**; `429` on excess.
-- No authentication/session middleware and no CSRF middleware is implemented. Anyone who can reach the API can act as `CURRENT_USER_ID`.
-- There is no separate `validators/currentUser...` or auth middleware; user identity comes only from environment configuration.
+- No real authentication or CSRF middleware is implemented. In development, anyone who can reach the API can choose any existing demo user; in production, clients cannot override `CURRENT_USER_ID`.
+- `resolveCurrentUser` validates that the effective current user exists. It uses `CURRENT_USER_ID` plus a development-only, validated `X-Demo-User-Id`; production rejects client-selected user ids.
 
 #### Database transactions and concurrency
 
@@ -280,8 +283,8 @@ See [API documentation](#api-documentation) for exact request/response shapes.
 
 ### Privacy features
 
-- `POST /swipe` must target another user; `currentUserId` cannot be included in the body, and client-supplied user selection has no effect.
-- The current user always comes from `CURRENT_USER_ID`, not a request header, query, body, or frontend variable.
+- `POST /swipe` must target another user; `currentUserId` cannot be included in the body. Development-only `X-Demo-User-Id` selects a validated existing user; production rejects it.
+- The current user comes from `CURRENT_USER_ID`, or in development from a validated `X-Demo-User-Id` request header. It is never accepted in a query or body. Production only uses `CURRENT_USER_ID`.
 - Feed, current-user, and match responses use **explicit allowlists**, not raw database model serialization.
 - No response exposes `likedYou`, incoming-like counts, who liked you, private swipe rows, `swiperId`, `targetId`, `likedYou` seed flags, `frontendId`, or matching internals.
 - `GET /feed` does not reveal whether someone already liked you.
@@ -531,6 +534,7 @@ feed, matches, currentUser, lastMatch,
 feedStatus, matchesStatus, feedError, feedRefreshNotice, matchesError,
 notice, swipeError, retryAfterMs, isSwiping, canRetrySwipe,
 swipe, retrySwipe, refreshFeed, refreshMatches,
+demoUsers, demoUsersStatus, demoUsersError, demoUserError, selectedUserId, isSwitchingUser, switchDemoUser,
 dismissMatch, dismissNotice, dismissSwipeError
 ```
 
@@ -546,7 +550,7 @@ dismissMatch, dismissNotice, dismissSwipeError
 - On other failure, it restores card, sets `swipeError`, stores `failedSwipe`, and allows `retrySwipe`.
 - `dismissMatch`: closes match popup; `dismissNotice`; `dismissSwipeError`.
 - No matching calculation is exported from the frontend.
-- There is no `reset`, `availableProfiles`, `likedYou`, or localStorage API anymore.
+- There is no `reset`, `availableProfiles`, or `likedYou` API. Only `switchDemoUser` changes the selected demo user; `sessionStorage` stores only that id.
 
 ### `api.js` — backend communication
 
@@ -557,10 +561,11 @@ dismissMatch, dismissNotice, dismissSwipeError
 - No `/api` prefix is appended.
 - Sends `Accept: application/json`.
 - Sends `Content-Type: application/json` only when a body exists.
-- Sends no auth token, no `currentUserId`, no `x-user-id`, and no other identity header.
+- Sends no auth token or `currentUserId`. In development it sends `X-Demo-User-Id` from `sessionStorage` when a demo user is selected; production backend rejects it.
 - Uses `cache: 'no-store'`.
 - Supports `AbortSignal`.
-- GET endpoints: `getFeed`, `getMatches`, `getCurrentUser`.
+- GET endpoints: `getFeed`, `getMatches`, `getCurrentUser`, `getDemoUsers`.
+- Development-only POST: `selectDemoUser(userId)`.
 - POST endpoint: `submitSwipe(targetUserId, action, { signal })`, body `{ targetUserId, action }`.
 - `getFeed({ limit=50, offset=0, signal })` → `GET /feed?limit=...&offset=...`.
 - `getMatches({ limit=50, offset=0, signal })` → `GET /matches?limit=...&offset=...`.
@@ -997,7 +1002,7 @@ flowchart TD
 
 ## API documentation
 
-All application API routes are root-level. There is no `/api`, `/api/v1`, or `/v1` prefix. Content-Type for `POST` is `application/json`; responses are JSON. CORS allows only configured origins for browser requests. There is no authentication header.
+All application API routes are root-level. There is no `/api`, `/api/v1`, or `/v1` prefix. Content-Type for `POST` is `application/json`; responses are JSON. CORS allows only configured origins for browser requests. There is no authentication token; only development-only `X-Demo-User-Id` demo selection is supported.
 
 ### Common response shape
 

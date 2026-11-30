@@ -28,6 +28,12 @@ async function resetDatabase(profileIds = DEFAULT_PROFILE_IDS) {
   await User.bulkCreate(users);
 }
 
+async function addProfile(profileId) {
+  const profile = profiles.find((item) => item.id === profileId);
+  if (!profile) throw new Error(`Unknown seed profile: ${profileId}`);
+  return User.create(toUserRow(profile));
+}
+
 async function addSwipe({ swiperId, targetId, action }) {
   return Swipe.create({ swiperId, targetId, action });
 }
@@ -41,4 +47,4 @@ async function count(table, where) {
   return model.count({ where });
 }
 
-module.exports = { resetDatabase, addSwipe, addMatch, count };
+module.exports = { resetDatabase, addProfile, addSwipe, addMatch, count };
