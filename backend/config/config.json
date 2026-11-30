@@ -1,0 +1,17 @@
+{
+  "development": {
+    "dialect": "mysql",
+    "logging": false,
+    "pool": { "max": 5, "min": 0, "idle": 10000 }
+  },
+  "test": {
+    "dialect": "mysql",
+    "logging": false,
+    "pool": { "max": 10, "min": 0, "idle": 10000 }
+  },
+  "production": {
+    "dialect": "mysql",
+    "logging": false,
+    "pool": { "max": 10, "min": 0, "idle": 10000 }
+  }
+}
